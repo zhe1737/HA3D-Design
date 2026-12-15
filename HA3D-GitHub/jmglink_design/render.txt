@@ -1,0 +1,60 @@
+
+const yuPalette=["#ead8b9","#b48054","#73503c","#493934","#dedcd5","#a4a09a","#686864","#303234"];
+const yuMetal=["#272727","#f8f6f2","#c8974c","#858d95"];
+const yuCache=new Map();
+function yuTexture(id){
+ if(yuCache.has(id))return yuCache.get(id);
+ const i=id-1,wood=i>=32,k=(i>>3)%4;
+ const canvas=document.createElement("canvas");canvas.width=canvas.height=512;
+ let ctx=canvas.getContext("2d"),seed=457,rand=()=>((seed=seed*16807%2147483647)/2147483647);
+ ctx.fillStyle=(wood?yuPalette:["#ece5d7","#bcb5ac","#a6afb3","#948779","#d2cec2","#676766","#393938","#cbad8c"])[i%8];ctx.fillRect(0,0,512,512);
+ if(wood&&k===1){ctx.translate(512,0);ctx.rotate(Math.PI/2)}
+ for(let n=0;n<(wood?3500:48000);n++){
+ ctx.globalAlpha=rand()*(wood?.12:[.16,.38,.07,.21][k]);ctx.fillStyle=rand()<.5?"white":"black";
+ ctx.fillRect(rand()*512,rand()*512,wood?1:rand()*3,wood?100:rand()*3)}
+ ctx.fillStyle="#241c18";ctx.globalAlpha=.25;
+ if(!wood&&k===0){for(let x of [0,256])for(let y of [0,256]){
+ ctx.fillRect(x,y,2,256);ctx.fillRect(x,y,256,2);for(let a of [28,228])for(let b of [28,228]){ctx.beginPath();ctx.arc(x+a,y+b,3,0,7);ctx.fill()}}}
+ if(wood||k===3)for(let a=0;a<512;a+=wood&&k<2?64:32){
+ ctx.globalAlpha=wood&&k>=2?.74:.24;ctx.fillRect(a,0,wood&&k>=2?(k===3&&a%64?4:11):2,512)}
+ const map=new ws(canvas);map.wrapS=map.wrapT=1000;map.repeat.set(.5,.5);map.colorSpace=$t;yuCache.set(id,map);return map
+}
+function yuPart(key,shape,args,position,color,lit=false,rotation=[0,0,0]){
+ return e.jsxs("mesh",{position,rotation,children:[e.jsx(shape+"Geometry",{args}),e.jsx(lit?"meshBasicMaterial":"meshStandardMaterial",{color})]},key)
+}
+function yuRoof({room,height}){
+ const group=_.useRef(),invalidate=Ae(),[preview,set]=_.useState(false);
+ _.useEffect(()=>{const listener=ev=>{set(ev.detail);invalidate()};window.addEventListener("yuRoofPreview",listener);return()=>window.removeEventListener("yuRoofPreview",listener)},[invalidate]);
+ oe(({camera})=>{if(group.current)group.current.visible=preview||camera.position.y<height-.11});const i=room.yuDesign-1,k=i>>3,col=yuPalette[i%8],p=room.polygon;
+ if(p.length<3)return null;
+ const shape=new $e();p.forEach(([x,z],j)=>j?shape.lineTo(x,-z):shape.moveTo(x,-z));shape.closePath();
+ const parts=[e.jsxs("mesh",{rotation:[-Math.PI/2,0,0],raycast:()=>null,children:[e.jsx("shapeGeometry",{args:[shape]}),e.jsx("meshStandardMaterial",{color:k?"#574c42":col,side:preview?2:1})]},"top")];
+ for(const ax of [0,1]){
+ if(!(k&(1<<ax)))continue;
+ const coords=p.map(x=>x[ax]),start=Math.min(...coords),end=Math.max(...coords),step=Math.max(.16,(end-start)/90);
+ for(let pos=start+step/2;pos<end;pos+=step){
+ let hits=[];p.forEach((a,j)=>{let b=p[(j+1)%p.length];if((a[ax]>pos)!==(b[ax]>pos))hits.push(a[1-ax]+(pos-a[ax])*(b[1-ax]-a[1-ax])/(b[ax]-a[ax]))});hits.sort((a,b)=>a-b);
+ for(let j=1;j<hits.length;j+=2){let mid=(hits[j]+hits[j-1])/2,len=hits[j]-hits[j-1];if(len<.02)continue;
+ parts.push(e.jsxs("mesh",{raycast:()=>null,position:ax?[mid,-.05,pos]:[pos,-.05,mid],children:[e.jsx("boxGeometry",{args:ax?[len,.095,.075]:[.075,.1,len]}),e.jsx("meshStandardMaterial",{color:col})]},parts.length))}
+ }}
+ return e.jsx("group",{scale:[1,preview?-1:1,1],position:[0,height,0],children:parts, ref:group})
+}
+function yuLamp({id,look,offline}){
+ let i=id-1,k=i>>2,m=yuMetal[i%4],on=look.isOn&&!offline,l=on?new Oe(look.color).multiplyScalar(.08+.92*look.brightness):"#aaa9a5",out=[];
+ const add=(...args)=>out.push(yuPart(out.length,...args));
+ const box=(x,y,w,h,d,col,lit)=>add("box",[w,h,d],[x,y,0],col,lit)
+ const cyl=(x,y,a,b,h,col,lit)=>add("cylinder",[a,b,h,24],[x,y,0],col,lit)
+ if([2,3,6].includes(k))cyl(0,-.15,.006,.006,.3,m);
+ if(k===6){for(let j=0;j<2;j++)add("torus",[.23,.019,10,36],[0,-.31-j*.022,0],j?l:m,j&&on,[Math.PI/2,0,0])}
+ else if(k===3){cyl(0,-.32,.045,.045,.06,m);add("sphere",[.125,24,16],[0,-.45,0],l,on)}
+ else if(k===4||k===1){let a=k===4?.9:.25;box(0,-.045,a,.09,.2,m);box(0,-.094,a-.02,.011,.18,l,on)}
+ else{if(k===5)box(0,-.018,.94,.036,.05,m);
+ for(let x of k===5?[-.35,0,.35]:k===7?[-.105,.105]:[0]){
+ let b=k===2?.18:.078,y=k===2?-.30:-.02;cyl(x,y-.075,.071,b,.15,m);cyl(x,y-.155,b*.94,b*.94,.01,l,on)}}
+ return e.jsx("group",{children:out})
+}
+function yuFlap({active,id}){
+ const ref=_.useRef(),invalidate=Ae(),reduce=Mt();
+ oe(({clock})=>{if(!ref.current)return;ref.current.rotation.x=active?.95+(reduce?0:.4*Math.sin(clock.elapsedTime*2)):0;if(active&&!reduce)invalidate()});
+ return e.jsx("group",{ref,position:[0,-.04,.12],children:yuPart(0,"box",[.405,.053,.009],[0,-.024,0],yuMetal[(id-1)%4])})
+}
