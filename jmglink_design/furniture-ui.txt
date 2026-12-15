@@ -25,7 +25,7 @@ const yuHex="f6eee0 fdfcf8 d7c6b0 e0b986 be8654 805039 503a30 d2d3d0 949795 3032
 function yuFurnitureUI(item,apply,ceiling){
  const screen=item.kind==="yu_screen",set=col=>apply(f=>({...f,furniture:f.furniture.map(x=>x.id===item.id?{...x,yuTint:col}:x)}))
  return t.jsxs("section",{style:{paddingBottom:12,display:"grid",gap:7},children:[
- t.jsx("h3",{children:"家具設計 · 0.1.7.5"}),
+ t.jsx("h3",{children:"家具設計 · 0.1.7.6"}),
  item.kind==="yu_slat"?t.jsx(YuSlatUI,{item,apply,ceiling},item.id):yuMenu(item,"furniture",screen?"格柵樣式":"家具造型",yuModels[item.kind].split(" "),apply,"yuForm",screen?"直向格柵":item.kind==="yu_tv"?"中央底座":item.kind==="yu_chair"?"經典木椅":"原版造型"),
  t.jsx("strong",{children:"主色 · "+(item.yuTint?(yuSwatches[yuHex.indexOf(item.yuTint)]||item.yuTint):"預設")}),
  t.jsx("div",{style:{display:"grid",gridTemplateColumns:"repeat(8,minmax(0,1fr))",gap:5},children:yuHex.map((col,i)=>t.jsx("button",{type:"button",title:yuSwatches[i],"aria-label":yuSwatches[i],"aria-pressed":item.yuTint===col,onClick:()=>set(col),style:{height:24,width:"100%",minWidth:0,padding:0,background:col,borderRadius:6,border:"1px solid #7776",outline:item.yuTint===col?"2px solid #2388fa":""}},col))}),

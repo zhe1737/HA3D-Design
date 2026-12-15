@@ -104,8 +104,77 @@ function YuWind({level,color}){
 }
 
 function yuHue(w){return w.yuTint||["#ece5d7","#bcb5ac","#a6afb3","#948779","#d2cec2","#676766","#393938","#cbad8c",...yuPalette].slice(w.yuDesign>32?8:0)[(w.yuDesign-1)%8]}
-function yuDecorated(w){return !!(w.yuDesign||w.yuTint||w.materialId?.startsWith("wall-material-"))}
+function yuDecorated(w){return !!(w.yuEdge||w.yuGlass||w.yuDesign||w.yuTint||w.materialId?.startsWith("wall-material-"))}
 function YuPlainWalls(props){
  const list=_.useMemo(()=>props.walls.filter(w=>!yuDecorated(w)),[props.walls]);
  return list.length?e.jsx(Oa,{...props,walls:list}):null
+}
+
+// A wall is swept across its thickness. End and top profiles stop at the nearest opening.
+function yuWallData(wall,len,thick,high,holes){
+ const mask=wall.yuEnds||7,rad=Math.max(0,Math.min((wall.yuRadius||25)/1000,thick*.49,len*.48,high*.48))
+ const left=-len/2-thick/2,right=-left
+ const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
+ const cut=holes.map(h=>[clamp(h.offset-len/2-h.width/2,left,right),clamp(h.offset-len/2+h.width/2,left,right),clamp(h.bottom,0,high),clamp(h.bottom+h.height,0,high)]).filter(([a,b,c,d])=>b-a>.0001&&d-c>.0001)
+ const limit=(flag,fn)=>mask&flag?Math.max(0,Math.min(rad,...cut.map(h=>fn(h)-.0001))):0
+ const radii=[limit(1,h=>h[0]-left),limit(2,h=>right-h[1]),limit(4,h=>high-h[3])]
+ const layers=new Set([0,thick])
+ for(const r of radii)if(r>0){
+ const n=wall.yuEdge===1?1:10
+ for(let i=1;i<=n;i++){const z=r*(1-Math.cos(i*Math.PI/(2*n)));layers.add(z);layers.add(thick-z)}
+ }
+ const sorted=a=>[...new Set(a.map(x=>Math.round(x*1e8)/1e8))].sort((x,y)=>x-y)
+ const Z=sorted([...layers]),X=sorted([left,right,...cut.flatMap(h=>h.slice(0,2))]),Y=sorted([0,high,...cut.flatMap(h=>h.slice(2))])
+ const solid=X.slice(1).map((x,i)=>Y.slice(1).map((y,j)=>!cut.some(([a,b,c,d])=>{const u=(x+X[i])/2,v=(y+Y[j])/2;return u>a&&u<b&&v>c&&v<d})))
+ const rings=Z.map(z=>{
+ const inset=r=>{const t=clamp(Math.min(z,thick-z),0,r);return wall.yuEdge===1?r-t:r-Math.sqrt(Math.max(0,r*r-(r-t)**2))}
+ const a=inset(radii[0]),b=inset(radii[1]),c=inset(radii[2])
+ return (i,j)=>[X[i]+(i===0?a:i===X.length-1?-b:0),Y[j]-(j===Y.length-1?c:0),z]
+ })
+ const position=[],uv=[]
+ function quad(a,b,c,d,axis=0){
+ for(const p of [a,b,c,a,c,d]){position.push(...p);uv.push(axis===1?p[2]:p[0],axis===2?p[2]:p[1])}
+ }
+ solid.forEach((col,i)=>col.forEach((yes,j)=>{
+ if(!yes)return
+ const a=rings[0],b=rings[rings.length-1]
+ quad(a(i,j),a(i,j+1),a(i+1,j+1),a(i+1,j))
+ quad(b(i,j),b(i+1,j),b(i+1,j+1),b(i,j+1))
+ for(let n=1;n<rings.length;n++){
+ const f=rings[n-1],g=rings[n]
+ if(!solid[i-1]?.[j])quad(f(i,j),g(i,j),g(i,j+1),f(i,j+1),1)
+ if(!solid[i+1]?.[j])quad(f(i+1,j),f(i+1,j+1),g(i+1,j+1),g(i+1,j),1)
+ if(!col[j-1])quad(f(i,j),f(i+1,j),g(i+1,j),g(i,j),2)
+ if(!col[j+1])quad(f(i,j+1),g(i,j+1),g(i+1,j+1),f(i+1,j+1),2)
+ }
+ }))
+ return {position,uv}
+}
+function YuEdgeMesh({wall,len,thick,high,holes}){
+ const geom=_.useMemo(()=>{
+ const data=yuWallData(wall,len,thick,high,holes),mesh=new tt()
+ mesh.setAttribute("position",new ht(data.position,3));mesh.setAttribute("uv",new ht(data.uv,2));mesh.computeVertexNormals();mesh.computeBoundingSphere();return mesh
+ },[wall.yuEdge,wall.yuRadius,wall.yuEnds,len,thick,high,JSON.stringify(holes)])
+ _.useEffect(()=>()=>geom.dispose(),[geom])
+ return e.jsx("primitive",{object:geom,attach:"geometry"})
+}
+const yuReflectMaps=[]
+function yuGlassMap(frost){
+ const key=frost?1:0
+ if(yuReflectMaps[key])return yuReflectMaps[key]
+ const cv=document.createElement("canvas");cv.width=cv.height=512
+ const ctx=cv.getContext("2d"),px=ctx.createImageData(512,512)
+ for(let y=0;y<512;y++)for(let x=0;x<512;x++){
+ const u=((x+.39*y)/512)%1,i=(y*512+x)*4
+ const band=(a,b)=>Math.exp(-Math.pow((u-a)/b,2))
+ const light=.08+.14*band(.28,.19)+.44*band(.32,.057)+.24*band(.41,.012)+.13*band(.76,.08)
+ const lum=Math.round(255*Math.min(.9,frost?.19+light*.28+Math.random()*.065:light))
+ px.data[i]=px.data[i+1]=px.data[i+2]=lum;px.data[i+3]=255
+ }
+ ctx.putImageData(px,0,0)
+ const map=new ws(cv);map.wrapS=map.wrapT=1000;map.repeat.set(.32,1/3);map.colorSpace=$t;yuReflectMaps[key]=map;return map
+}
+function YuGlassMaterial({wall}){
+ const frost=wall.yuGlass===4,color=wall.yuTint||["#88c9cf","#9bb8ce","#78919e","#c2dadd"][wall.yuGlass-1]
+ return e.jsx("meshPhysicalMaterial",{color,side:J,roughness:frost?.64:.095,metalness:.03,clearcoat:1,clearcoatRoughness:.08,ior:1.52,transparent:true,opacity:(wall.yuOpacity||55)/100,depthWrite:false,emissive:"#f0fcff",emissiveMap:yuGlassMap(frost),emissiveIntensity:1.26,toneMapped:false,forceSinglePass:true})
 }

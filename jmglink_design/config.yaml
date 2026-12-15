@@ -1,7 +1,7 @@
 name: JMGLink HA 3D Home + Design (非官方)
-version: "0.1.7.5"
+version: "0.1.7.6"
 slug: jmglink_ha_3d_design
-description: 單支天花格柵、等距複製、牆面材質與色彩同步
+description: 每面牆獨立倒角、弧形邊緣、展示玻璃及透光調整
 arch:
   - aarch64
   - amd64

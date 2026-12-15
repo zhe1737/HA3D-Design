@@ -16,21 +16,41 @@ function YuToggle(){
 }
 
 const yuBases=["#ece5d7","#bcb5ac","#a6afb3","#948779","#d2cec2","#676766","#393938","#cbad8c","#ead8b9","#b48054","#73503c","#493934","#dedcd5","#a4a09a","#686864","#303234"]
-function yuWallColor(w,fallback){return w.yuTint||(w.yuDesign?yuBases[(w.yuDesign>32?8:0)+(w.yuDesign-1)%8]:fallback)}
+function yuWallColor(w,fallback){return w.yuTint||(w.yuGlass?["#88c9cf","#9bb8ce","#78919e","#c2dadd"][w.yuGlass-1]:null)||(w.yuDesign?yuBases[(w.yuDesign>32?8:0)+(w.yuDesign-1)%8]:fallback)}
 function yuWallStyle(w,p,selected){
- if(w.transparent||!(w.yuDesign||w.yuTint||w.materialId?.startsWith("wall-material-")))return
+ if(w.transparent||!(w.yuGlass||w.yuDesign||w.yuTint||w.materialId?.startsWith("wall-material-")))return
  return {stroke:yuWallColor(w,p.materials.find(x=>x.id===w.materialId)?.color||"#aaa"),opacity:1,filter:selected?"drop-shadow(0 0 2px #228aff)":undefined}
 }
 function yuWallPicker(w,apply,selected,base,label,options){
- function change(id){
  const keys=new Set(selected("wall"));keys.add(w.id)
- apply(f=>({...f,walls:f.walls.map(x=>keys.has(x.id)?{...x,yuDesign:id||undefined,yuTint:undefined}:x)}))
+ function update(changes){apply(f=>({...f,walls:f.walls.map(x=>keys.has(x.id)&&!x.transparent?{...x,...changes}:x)}))}
+ const glass=w.yuGlass||0,edge=w.yuEdge||0,ends=w.yuEnds||7,max=Math.max(1,Math.floor(w.thickness*490)),mm=Math.min(max,w.yuRadius||25)
+ const style={width:"100%",minWidth:0,padding:"7px",borderRadius:7,border:"1px solid #8499aa70",background:"Field",color:"FieldText"}
+ const select=(title,value,names,fn)=>t.jsx("select",{"aria-label":title,value,style,onChange:ev=>fn(+ev.target.value),children:names.map((name,i)=>t.jsx("option",{value:i,children:name},i))})
+ const title=label+" · 0.1.7.6"
+ if(w.transparent)return t.jsxs("div",{children:[t.jsx("strong",{children:title}),t.jsx("p",{children:"透明邊界沒有牆面。要使用玻璃或倒角，請先改為實體牆。"})]})
+ const glassNames=["展示玻璃 · 淡青","冰藍玻璃","煙灰玻璃","霧面玻璃"]
+ const op=w.yuOpacity||55
+ function change(id){
+ const g=id>options.length?id-options.length:0
+ update({yuDesign:g?undefined:id||undefined,yuGlass:g||undefined,yuTint:undefined,yuOpacity:g?[55,60,66,79][g-1]:undefined})
  }
- return t.jsxs("div",{style:{display:"grid",gap:6,marginBottom:10},children:[
- t.jsx("span",{children:label+" · 0.1.7.5"}),
- t.jsx("select",{"aria-label":label,value:w.yuDesign||0,onChange:e=>change(Number(e.target.value)),style:{width:"100%",padding:8,borderRadius:6,background:"Field",color:"FieldText"},children:["純色牆",...options].map((x,i)=>t.jsx("option",{value:i,children:x},i))}),
- t.jsx("div",{style:{height:17,background:yuWallColor(w,base),border:"1px solid #9997",borderRadius:4}}),
- w.yuDesign?t.jsx("button",{type:"button",onClick:()=>change(w.yuDesign),children:"還原此材質原色"}):null,
- t.jsx("small",{children:w.transparent?"透明邊界沒有牆面，請先切換為實體牆。":"先選材質，再調下方顏色。2D 顯示底色，3D 顯示紋理。"})
+ const point=v=>"("+v.map(n=>Number(n.toFixed(2))).join(", ")+")"
+ return t.jsxs("section",{style:{display:"grid",gap:8,margin:"10px 0",minWidth:0},children:[
+ t.jsx("strong",{children:title}),
+ t.jsxs("div",{style:{display:"flex",gap:5},children:["一般牆","展示玻璃"].map((name,i)=>t.jsx("button",{type:"button",onClick:()=>change(i?options.length+1:0),style:{...style,background:i===+!!glass?"#21668c":"Field",color:i===+!!glass?"white":"FieldText"},children:name},i))}),
+ select(label,glass?options.length+glass:w.yuDesign||0,["純色牆",...options,...glassNames],change),
+ t.jsx("div",{style:{height:18,background:glass?"linear-gradient(115deg,"+yuWallColor(w,base)+" 30%,#eefeff 40%,"+yuWallColor(w,base)+" 49%)":yuWallColor(w,base),border:"1px solid #648596",borderRadius:5}}),
+ glass?t.jsxs("div",{children:[t.jsx("span",{children:"玻璃不透明度 · "+op+"%"}),t.jsx("input",{type:"range","aria-label":"玻璃不透明度",style:{width:"100%"},min:30,max:90,value:op,onChange:ev=>update({yuOpacity:+ev.target.value})})]}):null,
+ (glass||w.yuDesign)?t.jsx("button",{type:"button",onClick:()=>update({yuTint:undefined}),children:"還原此材質原色"}):null,
+ t.jsx("strong",{children:"牆體倒角"+(keys.size>1?" · 已選 "+keys.size+" 面":"")}),
+ select("牆體倒角",edge,["直角（原版）","45° 斜切","圓角"],id=>update({yuEdge:id||undefined,yuEnds:id?ends:undefined,yuRadius:id?mm:undefined})),
+ edge?t.jsxs("div",{style:{display:"grid",gap:6},children:[
+ t.jsx("span",{children:(edge===1?"斜切寬度":"圓角半徑")+" · "+mm+" mm"}),
+ t.jsx("input",{type:"range",style:{width:"100%"},"aria-label":"倒角尺寸",min:1,max,value:mm,onChange:e=>update({yuRadius:+e.target.value})}),
+ [[1,"起點 "+point(w.start)],[2,"終點 "+point(w.end)],[4,"牆頂長邊"]].map(([bit,name])=>t.jsxs("label",{style:{display:"flex",alignItems:"center",gap:6},children:[t.jsx("input",{type:"checkbox",style:{width:16,height:16},checked:!!(ends&bit),disabled:ends===bit,onChange:()=>update({yuEnds:ends^bit})}),name]},bit)),
+ t.jsx("small",{children:"在 3D 查看。轉角相接時，請兩面牆都勾選相接端。近門窗處會限制倒角尺寸。"})
+ ]}):null,
+ t.jsx("small",{children:"下方顏色可自訂。2D 顯示牆色，3D 顯示材質與倒角。"})
  ]})
 }
