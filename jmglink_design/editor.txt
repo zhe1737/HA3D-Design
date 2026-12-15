@@ -1,0 +1,36 @@
+
+function yuMenu(object,list,label,variants,apply,field="yuDesign",first="原版（不套用）"){
+ const key=object[field]||0;
+ return t.jsxs("label",{style:{display:"grid",gap:6,margin:"10px 0"},children:[
+ t.jsx("span",{children:label}),
+ t.jsx("select",{"aria-label":label,value:key,style:{width:"100%",maxWidth:"100%",padding:8,borderRadius:8,color:"FieldText",background:"Field",border:"1px solid #88929877"},
+ onChange:event=>{let index=Number(event.target.value);apply(f=>({...f,[list]:f[list].map(x=>x.id!==object.id?x:{...x,[field]:index||undefined})}))},
+ children:[first,...variants].map((name,i)=>t.jsx("option",{value:i,children:name},i))})]})
+}
+function yuPairs(a,b){return a.split(" ").flatMap(x=>b.split(" ").map(y=>x+" · "+y))}
+const yuWood="白橡 柚木 胡桃 煙燻木 霧白 淺灰 岩灰 炭黑";
+function YuToggle(){
+ const [on,set]=g.useState(false)
+ g.useEffect(()=>()=>{window.dispatchEvent(new CustomEvent("yuRoofPreview",{detail:false}))},[])
+ return t.jsx("button",{type:"button",className:on?"active":"","aria-pressed":on,onClick:()=>{set(!on);window.dispatchEvent(new CustomEvent("yuRoofPreview",{detail:!on}))},children:"天花預覽"})
+}
+
+const yuBases=["#ece5d7","#bcb5ac","#a6afb3","#948779","#d2cec2","#676766","#393938","#cbad8c","#ead8b9","#b48054","#73503c","#493934","#dedcd5","#a4a09a","#686864","#303234"]
+function yuWallColor(w,fallback){return w.yuTint||(w.yuDesign?yuBases[(w.yuDesign>32?8:0)+(w.yuDesign-1)%8]:fallback)}
+function yuWallStyle(w,p,selected){
+ if(w.transparent||!(w.yuDesign||w.yuTint||w.materialId?.startsWith("wall-material-")))return
+ return {stroke:yuWallColor(w,p.materials.find(x=>x.id===w.materialId)?.color||"#aaa"),opacity:1,filter:selected?"drop-shadow(0 0 2px #228aff)":undefined}
+}
+function yuWallPicker(w,apply,selected,base,label,options){
+ function change(id){
+ const keys=new Set(selected("wall"));keys.add(w.id)
+ apply(f=>({...f,walls:f.walls.map(x=>keys.has(x.id)?{...x,yuDesign:id||undefined,yuTint:undefined}:x)}))
+ }
+ return t.jsxs("div",{style:{display:"grid",gap:6,marginBottom:10},children:[
+ t.jsx("span",{children:label+" · 0.1.7.5"}),
+ t.jsx("select",{"aria-label":label,value:w.yuDesign||0,onChange:e=>change(Number(e.target.value)),style:{width:"100%",padding:8,borderRadius:6,background:"Field",color:"FieldText"},children:["純色牆",...options].map((x,i)=>t.jsx("option",{value:i,children:x},i))}),
+ t.jsx("div",{style:{height:17,background:yuWallColor(w,base),border:"1px solid #9997",borderRadius:4}}),
+ w.yuDesign?t.jsx("button",{type:"button",onClick:()=>change(w.yuDesign),children:"還原此材質原色"}):null,
+ t.jsx("small",{children:w.transparent?"透明邊界沒有牆面，請先切換為實體牆。":"先選材質，再調下方顏色。2D 顯示底色，3D 顯示紋理。"})
+ ]})
+}

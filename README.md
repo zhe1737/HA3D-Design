@@ -1,4 +1,5 @@
 # HA 3D Home Design
+版本 0.1.7.5，新增獨立天花格柵與等距排列，修正首頁及編輯器牆色。含使用者提供的 LINYAO 圖片。
 JMGLink HA 3D Home 0.1.7 非官方擴充。保留原版編輯器，新增水泥及木紋牆面、格柵天花、燈具外型與壁掛冷氣擺葉。支援 Home Assistant OS 的 aarch64、amd64 主機。
 
 ## 安裝
